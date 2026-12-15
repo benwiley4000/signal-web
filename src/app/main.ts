@@ -77,7 +77,7 @@ export async function main(): Promise<void> {
   // Baseline security headers on EVERY response. Per-route headers (attachment
   // CSP, /link harden()) override since the hook only sets a header the response
   // doesn't already carry.
-  registerSecurityHeaders(app, config.publicUrl)
+  registerSecurityHeaders(app, config.allowedOrigins)
 
   await app.register(fastifyWebsocket)
 
@@ -88,7 +88,11 @@ export async function main(): Promise<void> {
     store,
     sessionPolicy: { ttlMs: config.sessionTtlDays * DAY, idleMs: config.sessionIdleDays * DAY },
     rateLimit: { maxPerKey: 5, windowMs: 60_000, lockoutMs: 15 * 60_000, maxGlobal: 200 },
-    webauthn: { rpId: config.rpId, rpName: 'Signal Web', origin: config.rpOrigin },
+    webauthn: {
+      rpId: config.rpId,
+      rpName: 'Signal Web',
+      origin: config.rpOrigins,
+    },
     secureCookies: config.secureCookies,
   })
   registerRestApi(app, { store, client, selfId, blobs })

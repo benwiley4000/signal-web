@@ -10,7 +10,7 @@ export interface AppConfig {
   allowedOrigin: string
   allowedOrigins: string[]
   rpId: string
-  rpOrigin: string
+  rpOrigins: string[]
   attachmentDir: string
   secureCookies: boolean
   trustProxy: string | boolean
@@ -59,7 +59,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
   const signalApiUrl = env.SIGNAL_API_URL ?? 'http://signal-cli-rest-api:8080'
   const publicUrl = env.PUBLIC_URL ?? 'http://localhost:8090'
-  const rpOrigin = env.RP_ORIGIN ?? publicUrl
+  const rpOrigins = (
+    env.RP_ORIGINS ??
+    env.RP_ORIGIN ??
+    env.ALLOWED_ORIGIN ??
+    publicUrl
+  )
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
   const dbKey = env.DB_KEY ?? ''
   if (!dbKey) throw new Error('DB_KEY is required (encryption key for the SQLCipher store)')
   return {
@@ -73,8 +81,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     publicUrl,
     allowedOrigin: env.ALLOWED_ORIGIN ?? publicUrl,
     allowedOrigins: (env.ALLOWED_ORIGIN ?? publicUrl).split(',').map((s) => s.trim()).filter(Boolean),
-    rpId: env.RP_ID ?? new URL(rpOrigin).hostname,
-    rpOrigin,
+    rpId: env.RP_ID ?? new URL(publicUrl).hostname,
+    rpOrigins,
     attachmentDir: env.ATTACHMENT_DIR ?? './data/attachments',
     secureCookies: (env.SECURE_COOKIES ?? 'true') !== 'false',
     // Which proxy addresses may set X-Forwarded-For (IP/CIDR list or proxy-addr

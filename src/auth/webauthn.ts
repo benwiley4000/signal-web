@@ -17,7 +17,7 @@ import type { WebAuthnRepo } from '../store/webauthnStore'
 export interface WebAuthnConfig {
   rpId: string
   rpName: string
-  origin: string
+  origin: string | string[]
 }
 
 export async function startRegistration(
