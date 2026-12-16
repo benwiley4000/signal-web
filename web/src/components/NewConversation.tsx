@@ -7,9 +7,8 @@ export interface StartResult {
 }
 
 /**
- * Modal that starts a brand-new DM by phone number. On submit we POST /api/start,
- * which resolves the recipient's UUID (so future inbound replies thread under
- * the same conversation) and sends the first message.
+ *  * Modal that starts a brand-new DM by phone number or Signal ACI UUID. Phone
+ * numbers are resolved to UUIDs; a supplied UUID is used directly.
  */
 export function NewConversation({
   onClose,
@@ -43,11 +42,15 @@ export function NewConversation({
   async function submit(e: React.FormEvent): Promise<void> {
     e.preventDefault()
     const r = recipient.trim()
-    if (!r) { setError('Enter a phone number'); return }
-    if (!/^\+[1-9]\d{6,14}$/.test(r)) {
-      setError('Use E.164 format, e.g. +15551234567')
+    if (!r) { setError('Enter a phone number or Signal UUID'); return }
+    const isPhoneNumber = /^\+[1-9]\d{6,14}$/.test(r)
+    const isAciUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r)
+    if (!isPhoneNumber && !isAciUuid) {
+      setError('Use E.164 format (+15551234567) or a Signal ACI UUID')
       return
     }
+    // Lowercase UUIDs to match the canonical sourceUuid used in incoming messages.
+    const recipientId = isAciUuid ? r.toLowerCase() : r
     const msg = message.trim()
     if (!msg) {
       setError('Enter a first message')
@@ -57,7 +60,7 @@ export function NewConversation({
     setError(null)
     try {
       const res = await api.post<StartResult>('/api/start', {
-        recipient: r,
+        recipient: recipientId,
         displayName: displayName.trim() || undefined,
         message: msg,
       })
@@ -78,12 +81,12 @@ export function NewConversation({
         </div>
         <form className={styles.form} onSubmit={(e) => void submit(e)}>
           <label className={styles.field}>
-            <span className={styles.label}>Phone number</span>
+            <span className={styles.label}>Phone number or Signal UUID</span>
             <input
               ref={firstInput}
               className={styles.input}
-              type="tel"
-              placeholder="+15551234567"
+              type="text"
+              placeholder="+15551234567 or UUID"
               value={recipient}
               onChange={(e) => setRecipient(e.target.value)}
               autoComplete="off"
