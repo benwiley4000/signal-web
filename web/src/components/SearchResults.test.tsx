@@ -11,7 +11,7 @@ const hit: SearchHit = {
 describe('SearchResults', () => {
   it('shows the conversation and highlights the match, and picks on click', () => {
     const onPick = vi.fn()
-    render(<SearchResults query="dinner" results={[hit]} loading={false} onPick={onPick} />)
+    render(<SearchResults query="dinner" results={[hit]} loading={false} onPick={onPick} conversations={[]} />)
     expect(screen.getByText('Alice')).toBeInTheDocument()
     expect(screen.getByText('Dinner').tagName).toBe('MARK')
     fireEvent.click(screen.getByRole('button'))
@@ -19,7 +19,7 @@ describe('SearchResults', () => {
   })
 
   it('says when nothing matches', () => {
-    render(<SearchResults query="zebra" results={[]} loading={false} onPick={vi.fn()} />)
+    render(<SearchResults query="zebra" results={[]} loading={false} onPick={vi.fn()} conversations={[]} />)
     expect(screen.getByText('No messages match "zebra"')).toBeInTheDocument()
   })
 
