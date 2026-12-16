@@ -230,13 +230,16 @@ export function registerRestApi(app: FastifyInstance, deps: RestDeps): void {
   // recipient's UUID (keeps this thread and their replies together); fall back
   // to the raw number if they aren't a known signal-cli contact yet.
   app.post<{ Body: { recipient: string; displayName?: string; message?: string; base64Attachments?: string[] } }>(
-    '/api/start',
-    upload,
-    async (req, reply) => {
-      const { recipient, displayName, message, base64Attachments } = req.body
-      if (!recipient || !/^\+[1-9]\d{6,14}$/.test(recipient)) {
-        return reply.code(400).send({ error: 'invalid_recipient', detail: 'E.164 phone number required, e.g. +15551234567' })
+    '/api/start', upload, async (req, reply) => {
+      const { recipient: rawRecipient, displayName, message, base64Attachments } = req.body
+      const inputRecipient = rawRecipient.trim()
+      const isPhoneNumber = /^\+[1-9]\d{6,14}$/.test(inputRecipient)
+      const isAciUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(inputRecipient)
+      if (!isPhoneNumber && !isAciUuid) {
+        return reply.code(400).send({ error: 'invalid_recipient', detail: 'E.164 phone number or Signal ACI UUID required' })
       }
+      // Normalize UUID casing so it matches the canonical sourceUuid used by inbound messages.
+      const recipient = isAciUuid ? inputRecipient.toLowerCase() : inputRecipient
       const parsed = (base64Attachments ?? []).map(parseAttachment)
       // signal-cli rejects empty messages (no text AND no attachments) with a
       // 400; surface that as a clear client error instead of letting it 500.
@@ -246,19 +249,18 @@ export function registerRestApi(app: FastifyInstance, deps: RestDeps): void {
       }
       const sent = await client.sendMessage({ recipients: [recipient], message, base64Attachments: parsed.map((p) => p.base64) })
       const ts = sent.timestamp || Date.now()
-      const uuid = await client.resolveUuid?.(recipient) ?? null
+      // A supplied UUID is already the canonical recipient; only phone numbers need resolving.
+      const uuid = isPhoneNumber ? (await client.resolveUuid?.(recipient) ?? null) : null
       const resolved = uuid && uuid.length > 0 ? uuid : null
       // If signal-cli now knows this contact's UUID, link it so any future
       // number-keyed reference resolves to the UUID. Also: if a UUID-keyed
       // conversation for this contact already exists (e.g. they messaged first),
       // route there instead of creating a duplicate number-keyed row.
       if (resolved) store.conversations.linkAlias(recipient, resolved)
-      const conversationId = store.conversations.resolveAlias(resolved ?? recipient)
-      if (!conversationId) {
-        return reply.code(500).send({ error: 'no_conversation_id' })
-      }
-      // If the user started by number but a UUID-keyed conversation already
-      // exists, fold the (possibly just-created) number row into it.
+      const conversationId = isPhoneNumber
+        ? store.conversations.resolveAlias(resolved ?? recipient)
+        : recipient
+      if (!conversationId) return reply.code(500).send({ error: 'no_conversation_id' })
       if (conversationId !== recipient) store.conversations.mergeInto(conversationId, recipient)
       store.conversations.ensure({ id: conversationId, type: 'dm', displayName: displayName ?? undefined })
       const timerMs = store.conversations.getExpireTimer(conversationId)
