@@ -2,6 +2,7 @@ import Database from 'better-sqlite3-multiple-ciphers'
 import { SCHEMA_SQL, SCHEMA_VERSION } from './schema'
 import { MessageRepo } from './messages'
 import { ConversationRepo } from './conversations'
+import { AvatarRepo } from './avatars'
 import { ReactionRepo } from './reactions'
 import { ReceiptRepo } from './receipts'
 import { AttachmentRepo } from './attachments'
@@ -13,6 +14,7 @@ export interface Store {
   db: Database.Database
   messages: MessageRepo
   conversations: ConversationRepo
+  avatars: AvatarRepo
   reactions: ReactionRepo
   receipts: ReceiptRepo
   attachments: AttachmentRepo
@@ -42,14 +44,7 @@ export function openStore(path: string, key: string): Store {
   // Migration to v6: widen the messages uniqueness key from
   // (author_id, timestamp) to (author_id, timestamp, conversation_id).
   // SQLite can't alter a table constraint in place, so rebuild the table.
-  // Existing rows satisfy the stricter old constraint, so they trivially
-  // satisfy the wider one — no collisions, no data loss. CREATE TABLE IF NOT
-  // EXISTS above already applied the new constraint to fresh DBs; this only
-  // fires for DBs created at v5 or earlier.
   if (existing && existing.version < 6) {
-    // The current table SQL, with all whitespace stripped so we can match the
-    // UNIQUE clause regardless of formatting. A fresh v6 DB (created by the
-    // SCHEMA_SQL above) already has the widened clause; an old v5 DB doesn't.
     const messagesSql = (
       (db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='messages'").get() as
         | { sql: string }
@@ -57,7 +52,6 @@ export function openStore(path: string, key: string): Store {
       )?.sql ?? ''
     ).replace(/\s+/g, '')
     const alreadyWidened = messagesSql.includes('UNIQUE(author_id,timestamp,conversation_id)')
-    // Only rebuild if the table still carries the old narrow unique constraint.
     if (!alreadyWidened) {
       db.exec(`
         BEGIN;
@@ -89,32 +83,32 @@ export function openStore(path: string, key: string): Store {
         COMMIT;
       `)
     }
-    db.prepare('UPDATE schema_meta SET version = ?').run(SCHEMA_VERSION)
   }
 
-  // Additive column migrations for DBs created before the column existed.
-  // SQLite has no ADD COLUMN IF NOT EXISTS, so guard with PRAGMA table_info.
-  // This is the minimal migration runner; a full per-version runner is tracked
-  // as deferred work. Each column added here must be idempotent.
+  // Additive column migrations. SQLite has no ADD COLUMN IF NOT EXISTS, so
+  // guard with PRAGMA table_info. Each migration is safe to run repeatedly.
   const columns = (db.prepare('PRAGMA table_info(conversations)').all() as { name: string }[])
     .map((c) => c.name)
   if (!columns.includes('last_read_at')) {
-    db.exec("ALTER TABLE conversations ADD COLUMN last_read_at INTEGER NOT NULL DEFAULT 0")
+    db.exec('ALTER TABLE conversations ADD COLUMN last_read_at INTEGER NOT NULL DEFAULT 0')
   }
   if (!columns.includes('expire_timer_ms')) {
-    db.exec("ALTER TABLE conversations ADD COLUMN expire_timer_ms INTEGER NOT NULL DEFAULT 0")
+    db.exec('ALTER TABLE conversations ADD COLUMN expire_timer_ms INTEGER NOT NULL DEFAULT 0')
   }
-  // Runs after the v6 rebuild above, which recreates messages without this column.
   const messageColumns = (db.prepare('PRAGMA table_info(messages)').all() as { name: string }[])
     .map((c) => c.name)
-  if (!messageColumns.includes('expires_at')) {
-    db.exec('ALTER TABLE messages ADD COLUMN expires_at INTEGER')
-  }
-  // Created here, not in SCHEMA_SQL: on an old DB the column doesn't exist until now.
+  if (!messageColumns.includes('expires_at')) db.exec('ALTER TABLE messages ADD COLUMN expires_at INTEGER')
   db.exec('CREATE INDEX IF NOT EXISTS idx_messages_expires ON messages(expires_at) WHERE expires_at IS NOT NULL')
+
+  // SCHEMA_SQL creates avatar_cache for both new and existing databases. Bump
+  // schema_meta after all additive/rebuild migrations have completed.
+  if (existing && existing.version < SCHEMA_VERSION) {
+    db.prepare('UPDATE schema_meta SET version = ?').run(SCHEMA_VERSION)
+  }
 
   const messages = new MessageRepo(db)
   const conversations = new ConversationRepo(db)
+  const avatars = new AvatarRepo(db)
   const reactions = new ReactionRepo(db)
   const receipts = new ReceiptRepo(db)
   const attachments = new AttachmentRepo(db)
@@ -123,15 +117,8 @@ export function openStore(path: string, key: string): Store {
   const webauthn = new WebAuthnRepo(db)
 
   return {
-    db,
-    messages,
-    conversations,
-    reactions,
-    receipts,
-    attachments,
-    authConfig,
-    sessions,
-    webauthn,
+    db, messages, conversations, avatars, reactions, receipts, attachments,
+    authConfig, sessions, webauthn,
     close: () => db.close(),
   }
 }

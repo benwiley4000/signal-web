@@ -73,3 +73,5 @@
   color: var(--fg);
   font-weight: 600;
 }
+
+.avatar { position: relative; overflow: hidden; }

@@ -1,4 +1,5 @@
-import type { SearchHit } from '../api/types'
+import type { Conversation, SearchHit } from '../api/types'
+import { Avatar } from './Avatar'
 import { avatarColor, initials } from './avatar'
 import styles from './SearchResults.module.css'
 
@@ -23,27 +24,34 @@ function when(ts: number): string {
 }
 
 export function SearchResults({
-  query, results, loading, onPick,
+  query, results, loading, onPick, conversations,
 }: {
   query: string
   results: SearchHit[]
   loading: boolean
   onPick: (hit: SearchHit) => void
+  conversations: Conversation[]
 }): React.JSX.Element {
   if (results.length === 0) {
     return <p className={styles.empty}>{loading ? 'Searching…' : `No messages match "${query}"`}</p>
   }
+  const byId = new Map(conversations.map((c) => [c.id, c]))
   return (
     <ul className={styles.list} aria-label="Search results">
       {results.map((hit) => {
         const name = hit.conversationName ?? hit.conversationId
         const s = snippet(hit.body ?? '', query)
+        const conversation = byId.get(hit.conversationId)
         return (
           <li key={hit.id}>
             <button className={styles.row} onClick={() => onPick(hit)}>
-              <span className={styles.avatar} style={{ background: avatarColor(hit.conversationId) }} aria-hidden>
+              <Avatar
+                src={conversation?.avatarPath}
+                className={styles.avatar}
+                style={{ background: avatarColor(hit.conversationId) }}
+              >
                 {hit.conversationType === 'group' ? '👥' : initials(hit.conversationName)}
-              </span>
+              </Avatar>
               <span className={styles.text}>
                 <span className={styles.top}>
                   <span className={styles.name}>{name}</span>

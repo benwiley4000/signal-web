@@ -218,3 +218,5 @@
   .layout.threadActive .main { display: flex; }
   .backBtn { display: inline-flex; align-items: center; justify-content: center; }
 }
+
+.threadAvatar { position: relative; overflow: hidden; }

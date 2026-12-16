@@ -1,26 +1,24 @@
 import { useEffect, useState } from 'react'
 import { api, ApiError } from '../api/client'
+import { Avatar } from './Avatar'
 import { avatarColor, initials } from './avatar'
 import styles from './ConversationInfo.module.css'
 
 interface Member {
   number: string
   displayName: string | null
+  avatarPath?: string | null
   isAdmin: boolean
 }
 interface Info {
   type: 'dm' | 'group'
   displayName: string | null
+  avatarPath?: string | null
   name?: string
   description?: string
   members?: Member[]
 }
 
-/**
- * Panel showing a conversation's details: for groups, the member list (numbers
- * resolved to names, admins badged); for both, a rename field. Group renames
- * propagate to all members via signal-cli; DM renames are local-only.
- */
 export function ConversationInfo({
   conversationId, initialName, onClose, onRenamed,
 }: {
@@ -76,20 +74,8 @@ export function ConversationInfo({
           <label className={styles.field}>
             <span className={styles.label}>{info?.type === 'group' ? 'Group name' : 'Name'}</span>
             <div className={styles.renameRow}>
-              <input
-                className={styles.input}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={info?.type === 'group' ? 'Group name' : 'Contact name'}
-              />
-              <button
-                type="button"
-                className={styles.saveBtn}
-                onClick={() => void saveRename()}
-                disabled={saving || !name.trim() || name.trim() === (info?.name ?? info?.displayName)}
-              >
-                Save
-              </button>
+              <input className={styles.input} value={name} onChange={(e) => setName(e.target.value)} placeholder={info?.type === 'group' ? 'Group name' : 'Contact name'} />
+              <button type="button" className={styles.saveBtn} onClick={() => void saveRename()} disabled={saving || !name.trim() || name.trim() === (info?.name ?? info?.displayName)}>Save</button>
             </div>
             {info?.type === 'dm' ? <span className={styles.hint}>Only changes the name on this device.</span> : null}
           </label>
@@ -100,9 +86,9 @@ export function ConversationInfo({
               <ul className={styles.memberList}>
                 {(info.members ?? []).map((m) => (
                   <li key={m.number} className={styles.member}>
-                    <span className={styles.memberAvatar} style={{ background: avatarColor(m.number) }} aria-hidden>
+                    <Avatar src={m.avatarPath} className={styles.memberAvatar} style={{ background: avatarColor(m.number) }}>
                       {initials(m.displayName ?? m.number)}
-                    </span>
+                    </Avatar>
                     <span className={styles.memberName}>{m.displayName ?? m.number}</span>
                     {m.isAdmin ? <span className={styles.adminBadge}>admin</span> : null}
                   </li>

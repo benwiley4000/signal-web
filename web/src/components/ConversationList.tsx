@@ -1,4 +1,5 @@
 import type { Conversation } from '../api/types'
+import { Avatar } from './Avatar'
 import { avatarColor, conversationLabel, initials } from './avatar'
 import styles from './ConversationList.module.css'
 
@@ -18,9 +19,9 @@ export function ConversationList({
             className={`${styles.row} ${c.id === selectedId ? styles.active : ''}`}
             onClick={() => onSelect(c.id)}
           >
-            <span className={styles.avatar} style={{ background: avatarColor(c.id) }} aria-hidden>
+            <Avatar src={c.avatarPath} className={styles.avatar} style={{ background: avatarColor(c.id) }}>
               {c.type === 'group' ? '👥' : initials(c.displayName)}
-            </span>
+            </Avatar>
             <span className={styles.name}>{conversationLabel(c)}</span>
             {c.unreadCount > 0 ? (
               <span className={styles.badge} aria-label={`${c.unreadCount} unread`}>

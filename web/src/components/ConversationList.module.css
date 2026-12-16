@@ -91,3 +91,6 @@
   place-items: center;
   line-height: 1;
 }
+
+/* Image-backed avatar container. */
+.avatar { position: relative; overflow: hidden; }

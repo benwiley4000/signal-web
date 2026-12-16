@@ -10,6 +10,7 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { ConversationInfo } from './ConversationInfo'
 import { Settings } from './Settings'
 import { SearchResults } from './SearchResults'
+import { Avatar } from './Avatar'
 import { useToast } from './Toast'
 import { avatarColor, conversationLabel, initials } from './avatar'
 import { formatTimer } from './formatTimer'
@@ -180,7 +181,11 @@ export function Chat({ onLogout }: { onLogout?: () => void | Promise<void> } = {
     }
     // A conversation's disappearing timer changed: the sidebar and thread
     // header show it, so reload the list (no thread refresh, no notification).
-    if (ev.type === 'conversation') void loadConversations()
+    if (ev.type === 'conversation') {
+      void loadConversations()
+      const current = selectedRef.current
+      if (current) void refreshTail(current)
+    }
     if (ev.type === 'typing') {
       // Resolve the typing sender's name; null falls back to a generic indicator.
       const source = typeof ev.source === 'string' ? ev.source : null
@@ -386,7 +391,7 @@ export function Chat({ onLogout }: { onLogout?: () => void | Promise<void> } = {
           />
         </div>
         {searchQuery.length >= 2 ? (
-          <SearchResults query={searchQuery} results={results} loading={searching} onPick={openSearchHit} />
+          <SearchResults query={searchQuery} results={results} loading={searching} onPick={openSearchHit} conversations={conversations} />
         ) : (
           <ConversationList
             conversations={conversations}
@@ -407,13 +412,13 @@ export function Chat({ onLogout }: { onLogout?: () => void | Promise<void> } = {
               >
                 ‹
               </button>
-              <span
+              <Avatar
+                src={selectedConv?.avatarPath}
                 className={styles.threadAvatar}
                 style={{ background: avatarColor(selectedConv?.id ?? selected) }}
-                aria-hidden
               >
                 {initials(selectedConv?.displayName ?? null)}
-              </span>
+              </Avatar>
               <span className={styles.threadName}>{selectedConv ? conversationLabel(selectedConv) : selected}</span>
               {selectedConv?.expireTimerMs ? (
                 <span className={styles.timerLabel} title="New messages in this chat disappear after this long">

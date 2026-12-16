@@ -177,3 +177,5 @@
 }
 
 .error { color: #dc2626; font-size: .9rem; }
+
+.memberAvatar { position: relative; overflow: hidden; }

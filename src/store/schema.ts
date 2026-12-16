@@ -1,4 +1,4 @@
-export const SCHEMA_VERSION = 6
+export const SCHEMA_VERSION = 7
 
 export const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS schema_meta (
@@ -6,50 +6,51 @@ CREATE TABLE IF NOT EXISTS schema_meta (
 );
 
 CREATE TABLE IF NOT EXISTS conversations (
-  id            TEXT PRIMARY KEY,           -- group id (base64) or contact author_id
-  type          TEXT NOT NULL,              -- 'dm' | 'group'
-  display_name  TEXT,                       -- resolved in a later milestone; may be null
-  avatar_path   TEXT,                       -- resolved in a later milestone
-  last_activity INTEGER NOT NULL DEFAULT 0, -- ms timestamp of newest message
-  last_read_at  INTEGER NOT NULL DEFAULT 0, -- ms timestamp up to which the user has read
-  expire_timer_ms INTEGER NOT NULL DEFAULT 0 -- disappearing-message timer (0 = off)
+  id            TEXT PRIMARY KEY,
+  type          TEXT NOT NULL,
+  display_name  TEXT,
+  avatar_path   TEXT,
+  last_activity INTEGER NOT NULL DEFAULT 0,
+  last_read_at  INTEGER NOT NULL DEFAULT 0,
+  expire_timer_ms INTEGER NOT NULL DEFAULT 0
 );
 
--- Maps a phone-number-keyed conversation to its canonical UUID. A contact can
--- be keyed by number (when /api/start couldn't resolve a UUID) AND by UUID
--- (when their inbound reply arrives via signal-cli, which always supplies
--- sourceUuid). Without this, the two become separate conversations that never
--- thread together. resolveAlias() folds the number into the uuid at read/write
--- time, and mergeInto() physically collapses the duplicate rows.
 CREATE TABLE IF NOT EXISTS contact_aliases (
   number TEXT PRIMARY KEY,
   uuid   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_contact_aliases_uuid ON contact_aliases(uuid);
 
+-- Avatar metadata is separate from message attachments. Paths are content-hash
+-- filenames inside the dedicated avatar directory; null path means no avatar.
+CREATE TABLE IF NOT EXISTS avatar_cache (
+  kind            TEXT NOT NULL CHECK(kind IN ('contact', 'group')),
+  entity_id       TEXT NOT NULL,
+  path            TEXT,
+  content_type    TEXT,
+  checked_at      INTEGER NOT NULL,
+  next_refresh_at INTEGER NOT NULL,
+  PRIMARY KEY(kind, entity_id)
+);
+CREATE INDEX IF NOT EXISTS idx_avatar_cache_path ON avatar_cache(path);
+
 CREATE TABLE IF NOT EXISTS messages (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
   conversation_id  TEXT NOT NULL,
-  author_id        TEXT NOT NULL,           -- uuid preferred, else number
+  author_id        TEXT NOT NULL,
   author_number    TEXT,
-  timestamp        INTEGER NOT NULL,        -- Signal message timestamp (ms) — identity
-  received_at      INTEGER NOT NULL,        -- when we stored it (ms)
-  direction        TEXT NOT NULL,           -- 'in' | 'out'
+  timestamp        INTEGER NOT NULL,
+  received_at      INTEGER NOT NULL,
+  direction        TEXT NOT NULL,
   body             TEXT,
   quote_author_id  TEXT,
   quote_timestamp  INTEGER,
-  edited_timestamp INTEGER,                 -- set when the message was edited
-  deleted          INTEGER NOT NULL DEFAULT 0,  -- tombstone (remoteDelete)
-  expires_at       INTEGER,                 -- disappearing message: delete at this ms time
-  -- conversation_id is part of the identity: (author_id, timestamp) alone is
-  -- attacker-controllable (a contact picks the send timestamp on the wire), so
-  -- without conversation_id a group message and a DM crafted with the same
-  -- timestamp would collide and one could silently overwrite the other's
-  -- conversation/body. Scoping the key per conversation keeps them distinct.
+  edited_timestamp INTEGER,
+  deleted          INTEGER NOT NULL DEFAULT 0,
+  expires_at       INTEGER,
   UNIQUE(author_id, timestamp, conversation_id)
 );
-CREATE INDEX IF NOT EXISTS idx_messages_conversation
-  ON messages(conversation_id, timestamp);
+CREATE INDEX IF NOT EXISTS idx_messages_conversation ON messages(conversation_id, timestamp);
 
 CREATE TABLE IF NOT EXISTS reactions (
   id               INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -66,20 +67,20 @@ CREATE TABLE IF NOT EXISTS receipts (
   target_author_id TEXT NOT NULL,
   target_timestamp INTEGER NOT NULL,
   recipient_id     TEXT NOT NULL,
-  type             TEXT NOT NULL,           -- 'delivery' | 'read' | 'viewed'
+  type             TEXT NOT NULL,
   timestamp        INTEGER NOT NULL,
   UNIQUE(target_author_id, target_timestamp, recipient_id, type)
 );
 
 CREATE TABLE IF NOT EXISTS attachments (
-  id                TEXT PRIMARY KEY,       -- opaque internal id
+  id                TEXT PRIMARY KEY,
   message_author_id TEXT NOT NULL,
   message_timestamp INTEGER NOT NULL,
   content_type      TEXT,
   filename          TEXT,
   size              INTEGER,
-  signal_id         TEXT,                   -- signal-cli attachment id (fetch later)
-  stored_path       TEXT                    -- set when downloaded+encrypted (later milestone)
+  signal_id         TEXT,
+  stored_path       TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_attachments_message
   ON attachments(message_author_id, message_timestamp);
@@ -98,10 +99,10 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 
 CREATE TABLE IF NOT EXISTS webauthn_credentials (
-  id         TEXT PRIMARY KEY,   -- credential id (base64url)
+  id         TEXT PRIMARY KEY,
   public_key BLOB NOT NULL,
   counter    INTEGER NOT NULL,
-  transports TEXT,               -- JSON array of transport strings
+  transports TEXT,
   created_at INTEGER NOT NULL
 );
 
